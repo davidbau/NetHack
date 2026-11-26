@@ -197,6 +197,8 @@ itemactions_pushkeys(struct obj *otmp, int act)
         cmdq_add_key(CQ_CANNED, otmp->invlet);
         break;
     case IA_SACRIFICE:
+        /* The selected corpse or amulet is in inventory. */
+        cmdq_add_ec(CQ_CANNED, do_reqmenu);
         cmdq_add_ec(CQ_CANNED, dosacrifice);
         cmdq_add_key(CQ_CANNED, otmp->invlet);
         break;
