@@ -2968,6 +2968,7 @@ extern void make_happy_shoppers(boolean);
 extern void hot_pursuit(struct monst *) NONNULLARG1;
 extern void make_angry_shk(struct monst *, coordxy, coordxy) NONNULLARG1;
 extern int dopay(void);
+extern int ia_buy(void);
 extern boolean paybill(int, boolean);
 extern void finish_paybill(void);
 extern struct obj *find_oid(unsigned);

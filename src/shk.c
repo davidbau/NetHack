@@ -88,7 +88,8 @@ staticfn long cheapest_item(int, Bill *) NONNULLPTRS;
 staticfn int make_itemized_bill(struct monst *shkp, Bill **ibill) NONNULLPTRS;
 staticfn int menu_pick_pay_items(int, Bill *) NONNULLPTRS;
 staticfn boolean pay_billed_items(struct monst *, int, Bill *, boolean,
-                                  boolean *) NONNULLPTRS;
+                                  boolean *, struct obj *);
+staticfn int pay_for(struct obj *);
 staticfn void update_bill(int, int, Bill *, struct eshk *, struct bill_x *,
                           struct obj *) NONNULLPTRS;
 staticfn int dopayobj(struct monst *, struct bill_x *, struct obj *, int,
@@ -1761,9 +1762,30 @@ menu_pick_pay_items(
     return max(n, 0);
 }
 
+staticfn int
+buy_ok(struct obj *obj)
+{
+    return (obj && obj->unpaid) ? GETOBJ_SUGGEST : GETOBJ_EXCLUDE;
+}
+
+/* Consume the inventory action's selection before any billing prompts. */
+int
+ia_buy(void)
+{
+    struct obj *obj = getobj("buy", buy_ok, GETOBJ_NOFLAGS);
+
+    return (obj && obj->unpaid) ? pay_for(obj) : ECMD_CANCEL;
+}
+
 /* the #pay command */
 int
 dopay(void)
+{
+    return pay_for((struct obj *) 0);
+}
+
+staticfn int
+pay_for(struct obj *purchase)
 {
     struct eshk *eshkp;
     struct monst *shkp;
@@ -1797,6 +1819,22 @@ dopay(void)
             resident = shkp;
     }
 
+    if (purchase) {
+        if (!resident || !onbill(purchase, resident, TRUE)) {
+            pline("This item is not on this shop's bill.");
+            return ECMD_OK;
+        }
+        if (!m_next2u(resident) && !canspotmon(resident)) {
+            You("cannot see the shopkeeper to pay.");
+            return ECMD_OK;
+        }
+        if (ESHK(resident)->debit) {
+            You("must settle your shop debt first.");
+            return ECMD_OK;
+        }
+        shkp = resident;
+        goto proceed;
+    }
     if (nxtm && nexttosk == 1) {
         shkp = nxtm;
         goto proceed;
@@ -2026,7 +2064,7 @@ dopay(void)
     if (eshkp->billct) {
         int ibillct = make_itemized_bill(shkp, &ibill);
 
-        if (!pay_billed_items(shkp, ibillct, ibill, stashed_gold, &paid))
+        if (!pay_billed_items(shkp, ibillct, ibill, stashed_gold, &paid, purchase))
             pay_done = FALSE; /* skip thank you message */
     }
 
@@ -2076,7 +2114,8 @@ pay_billed_items(
     int ibillct,
     Bill *ibill,
     boolean stashed_gold,
-    boolean *paid_p) /* output */
+    boolean *paid_p, /* output */
+    struct obj *purchase) /* inventory action, or null for #pay */
 {
     struct bill_x *bp;
     struct obj *otmp;
@@ -2099,7 +2138,7 @@ pay_billed_items(
                      /* note: will only get here for a single item, so
                         we can deduce that it is ibill[0] */
                      || ibill[0].usedup == UndisclosedContainer);
-    if ((umoney + eshkp->credit) < cheapest_item(ibillct, ibill)) {
+    if (!purchase && (umoney + eshkp->credit) < cheapest_item(ibillct, ibill)) {
         You("don't have enough gold to buy%s the item%s %s.",
             more_than_one ? " any of" : "", plur(more_than_one ? 2 : 1),
             (ebillct > 1) ? "you've picked" : "on your bill");
@@ -2119,7 +2158,21 @@ pay_billed_items(
     /* this will loop for a second iteration iff not initially using a
        menu and player answers 'm' at custom ynq prompt */
     do {
-        if (via_menu /*&& more_than_one*/ ) {
+        if (purchase) {
+            /* A partly used stack can have two bill lines. */
+            long price = 0L;
+
+            for (indx = 0; indx < ibillct; ++indx)
+                if (ibill[indx].obj == purchase) {
+                    ibill[indx].queuedpay = TRUE;
+                    price += ibill[indx].cost;
+                }
+            if (insufficient_funds(shkp, purchase, price))
+                return FALSE;
+            queuedpay = TRUE;
+            itemize = FALSE;
+            via_menu = FALSE;
+        } else if (via_menu /*&& more_than_one*/ ) {
             if (!menu_pick_pay_items(ibillct, ibill))
                 return TRUE;
             queuedpay = TRUE;

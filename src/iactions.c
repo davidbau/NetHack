@@ -203,7 +203,7 @@ itemactions_pushkeys(struct obj *otmp, int act)
         cmdq_add_key(CQ_CANNED, otmp->invlet);
         break;
     case IA_BUY_OBJ:
-        cmdq_add_ec(CQ_CANNED, dopay);
+        cmdq_add_ec(CQ_CANNED, ia_buy);
         cmdq_add_key(CQ_CANNED, otmp->invlet);
         break;
     case IA_QUAFF_OBJ:
